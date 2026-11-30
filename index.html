@@ -80,13 +80,14 @@ nav{position:fixed}nav i{position:absolute;top:0;left:0;height:3px;background:va
 .grf{display:block;width:100%;height:auto}
 .seg2{display:flex;gap:6px;margin-bottom:8px}.seg2 button{flex:1;padding:6px}.seg2 .on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .sum{display:flex;justify-content:space-between;text-align:center;margin-top:8px}.sum small{display:block;color:var(--mut)}
+.fab .pill{width:auto;height:46px;border-radius:23px;padding:0 14px;font-size:14px;font-weight:600}.fab .rec{background:#137a50;color:#fff;border:0}
 </style>
 </head>
 <body>
 <header><div><button id="prev" aria-label="Mês anterior">‹</button><span id="mes"></span><button id="next" aria-label="Próximo mês">›</button></div>Saldo em contas<strong id="saldo"></strong></header>
 <main id="app"></main>
 <div id="toast" role="status"></div>
-<div class="fab"><button onclick="edit()" aria-label="Novo lançamento">＋</button><button id="mic" class="p mic" onclick="voz()" aria-label="Lançar por voz">🎤</button></div>
+<div class="fab"><button class="pill rec" onclick="edit(null,{tp:'r'})">＋ Receita</button><button class="pill" onclick="edit()">－ Despesa</button><button id="mic" class="p mic" onclick="voz()" aria-label="Lançar por voz">🎤</button></div>
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog>
 <script>
@@ -96,9 +97,10 @@ const hoje=()=>iso(new Date()),br=s=>s.split('-').reverse().join('/');
 const $$=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const cents=v=>Math.round(parseFloat(String(v).replace(',','.'))*100)||0;
-const base={tx:[],acc:[{id:'cart',n:'Carteira',ini:0}],cards:[],cats:['Alimentação','Transporte','Moradia','Saúde','Lazer','Educação','Compras','Outros','Salário','Outras receitas'],bud:{},goals:[],eco:[],fix:[],dark:false};
+const base={tx:[],acc:[{id:'cart',n:'Carteira',ini:0}],cards:[],cats:['Alimentação','Transporte','Moradia','Saúde','Lazer','Educação','Compras','Outros','Salário','Salário (esposa)','Renda extra','Benefícios','Outras receitas'],bud:{},goals:[],eco:[],fix:[],dark:false};
 let db=base;
 try{db={...base,...JSON.parse(localStorage.getItem('meubolso'))}}catch(e){}
+['Salário (esposa)','Renda extra','Benefícios'].forEach(c=>{if(!db.cats.includes(c))db.cats.push(c)});
 let tab='Início',mes=hoje().slice(0,7),dia=hoje(),busca='';
 function save(){gerarFixas();try{localStorage.setItem('meubolso',JSON.stringify(db))}catch(e){toast('Não consegui salvar neste navegador.')}render()}
 function addM(s,n){const[y,m,d]=s.split('-').map(Number),last=new Date(y,m+n,0).getDate();return iso(new Date(y,m-1+n,Math.min(d,last)))}
@@ -115,10 +117,10 @@ function fatura(id){if(confirm('Marcar a fatura deste mês como paga hoje?')){do
 
 const views={
 'Início'(){const m=doMes(),d=m.filter(t=>t.tp=='d'),por={};d.forEach(t=>por[t.cat]=(por[t.cat]||0)+t.v);const max=soma(d);
-return sec('Resumo do mês',`<p class="g">Receitas: ${$$(soma(m.filter(t=>t.tp=='r')))}</p><p class="r">Despesas: ${$$(max)}</p>`)+graficos(d,por,max)+
-sec('Contas',db.acc.map(a=>`<div class="row" onclick="conta('${a.id}')"><span>${esc(a.n)}</span><b>${$$(saldoDe(a))}</b></div>`).join(''))+
+return sec('Resumo do mês',`<p class="g">Receitas: ${$$(soma(m.filter(t=>t.tp=='r')))}</p><p class="r">Despesas: ${$$(max)}</p>${m.some(t=>t.tp=='r')?'':'<button class="p" onclick="edit(null,{tp:\'r\'})">＋ Lançar salário ou receita</button>'}`)+graficos(d,por,max)+
+sec('Contas',db.acc.map(a=>`<div class="row" onclick="conta('${a.id}')"><span>${esc(a.n)}</span><b class="${saldoDe(a)<0?'r':''}">${$$(saldoDe(a))}</b></div>`).join('')+'<p><small>Toque em uma conta para ajustar o saldo.</small></p>')+
 sec('Cartões',db.cards.map(c=>{const f=m.filter(t=>t.acc==c.id);return`<div class="row" onclick="cartao('${c.id}')"><div>${esc(c.n)}<small>Vence dia ${c.venc}. Limite ${$$(c.lim)}<br>Em aberto neste mês: ${$$(soma(f.filter(t=>!t.paid)))}</small></div><button onclick="event.stopPropagation();fatura('${c.id}')">Pagar fatura</button></div>`}).join('')||'<p>Cadastre um cartão na aba Mais.</p>')+
-sec('Contas a pagar',lista(d.filter(t=>!t.paid).reverse(),'Nenhuma conta pendente neste mês.'))},
+sec('Contas a pagar',lista(d.filter(t=>!t.paid).reverse(),'Nenhuma conta pendente neste mês.'))+(m.some(t=>t.tp=='r'&&!t.paid)?sec('A receber',lista(m.filter(t=>t.tp=='r'&&!t.paid))):'')},
 'Transações'(){return sec('Transações',`<input placeholder="Buscar e apertar Enter" value="${esc(busca)}" onchange="busca=this.value;render()">`+lista(doMes().filter(t=>(t.desc+t.cat+find(t.acc).n).toLowerCase().includes(busca.toLowerCase()))))},
 'Calendário'(){const[y,m]=mes.split('-').map(Number);if(!dia.startsWith(mes))dia=mes+'-01';
 let h='<div class="cal">'+[...'DSTQQSS'].map(x=>`<b>${x}</b>`).join('')+'<i></i>'.repeat(new Date(y,m-1,1).getDay());
@@ -127,7 +129,7 @@ h+=`<button class="${k==dia?'sel':''}" onclick="dia='${k}';render()">${i}<span>$
 const l=db.tx.filter(t=>t.date==dia||t.paid==dia),gasto=l.filter(t=>t.tp=='d'&&t.date==dia);
 return sec('Calendário',h+'</div><p>🔴 pendente 🟢 pago ou recebido</p>')+sec(br(dia),`<p>Gastos do dia: <b>${$$(soma(gasto))}</b></p>${lista(l,'Nenhum lançamento neste dia.')}<button class="p" onclick="edit(null,{date:dia})">Lançar neste dia</button>`)},
 'Planejar'(){const d=doMes().filter(t=>t.tp=='d');
-return sec('Contas fixas (todo mês)',db.fix.map(f=>`<div class="row" onclick="fixa('${f.id}')"><span>${esc(f.n)}<small>Todo dia ${f.dia}, ${esc(f.cat)}</small></span><b>${$$(f.v)}</b></div>`).join('')+'<p>Valem a partir de dezembro de 2026. Aparecem sozinhas como pendentes no calendário e em Contas a pagar.</p><button class="p" onclick="fixa()">Nova conta fixa</button>')+sec('Orçamento mensal',Object.entries(db.bud).map(([c,v])=>barra(c,soma(d.filter(t=>t.cat==c)),v)).join('')+'<button onclick="orc()">Definir limite</button>')+
+return sec('Fixas do mês (contas e salários)',db.fix.map(f=>`<div class="row" onclick="fixa('${f.id}')"><span>${esc(f.n)}<small>${f.tp=='r'?'Receita':'Conta'}, todo dia ${f.dia}, ${esc(f.cat)}</small></span><b class="${f.tp=='r'?'g':''}">${$$(f.v)}</b></div>`).join('')+'<p>Valem a partir de dezembro de 2026. Aparecem sozinhas como pendentes: contas em Contas a pagar e salários em A receber.</p><button class="p" onclick="fixa()">Nova fixa do mês</button>')+sec('Orçamento mensal',Object.entries(db.bud).map(([c,v])=>barra(c,soma(d.filter(t=>t.cat==c)),v)).join('')+'<button onclick="orc()">Definir limite</button>')+
 sec('Objetivos',db.goals.map(g=>`<div onclick="meta('${g.id}')">${barra(g.n,g.atual,g.alvo)}</div>`).join('')+'<button onclick="meta()">Novo objetivo</button>')},
 'Economias'(){const r=db.eco.map(e=>({e,...calc(e)})),ms=ult6();
 const hist=ms.map(k=>[db.eco.reduce((t,e)=>t+calc(e,k+'-31').s,0)]),m=ms.includes(pm)?pm:mes;
@@ -197,7 +199,7 @@ if(del)$('del').onclick=()=>{if(confirm('Excluir?')&&del()!==false){d.close();sa
 d.showModal()}
 const ops=l=>l.map(x=>[x.id,x.n]);
 function edit(id,pre){if(db.tx.find(t=>t.id==id)?.mov){tab='Economias';render();return toast('Altere esse valor no histórico da reserva.')}const old=db.tx.find(t=>t.id==id),t=old||{tp:'d',v:0,desc:'',cat:'Outros',acc:db.acc[0].id,date:hoje(),paid:hoje(),...pre};
-if(!old&&t.date>hoje())t.paid='';
+if(!old&&t.date>hoje())t.paid='';if(!old&&t.tp=='r'&&!pre?.cat)t.cat='Salário';
 const c=[['tp','Tipo',[['d','Despesa'],['r','Receita'],['t','Transferência']],t.tp],['v','Valor (R$)','number',t.v?t.v/100:''],['desc','Descrição','text',t.desc],['cat','Categoria',db.cats.map(x=>[x,x]),t.cat],['acc','Conta ou cartão',ops([...db.acc,...db.cards]),t.acc],['to','Conta de destino (só transferência)',ops(db.acc),t.to],['date','Data do gasto ou vencimento','date',t.date],['paid','Data do pagamento (vazio = pendente)','date',t.paid]];
 if(!old)c.push(['n','Quantidade de meses','number',1],['modo','Se mais de 1 mês',[['p','Parcelar o valor'],['f','Repetir o valor (conta fixa)']],'p']);
 form(old?'Editar lançamento':'Novo lançamento',c,f=>{const{n,modo,...x}=f;x.v=cents(x.v);
@@ -209,10 +211,10 @@ for(let i=0;i<n;i++){const id=uid();ids.push(id);db.tx.push({...x,id,v:modo=='p'
 const ultDia=k=>new Date(+k.slice(0,4),+k.slice(5,7),0).getDate(),dd=(k,d)=>k+'-'+String(Math.min(d,ultDia(k))).padStart(2,'0');
 const FIX_INI='2026-12',iniFix=m=>m<FIX_INI?FIX_INI:m;
 function gerarFixas(){let m=false;const n0=db.tx.length;db.tx=db.tx.filter(t=>!(t.fx&&!t.paid&&t.fxm<FIX_INI));if(db.tx.length!=n0)m=true;const fim=addM(hoje().slice(0,7)+'-01',2).slice(0,7);
-db.fix.forEach(f=>{for(let k=iniFix(f.ini);k<=fim;k=addM(k+'-01',1).slice(0,7)){if((f.skip||[]).includes(k)||db.tx.some(t=>t.fx==f.id&&t.fxm==k))continue;db.tx.push({id:uid(),tp:'d',v:f.v,desc:f.n,cat:f.cat,acc:f.acc,date:dd(k,f.dia),paid:'',fx:f.id,fxm:k});m=true}});return m}
-function fixa(id){const f=db.fix.find(f=>f.id==id);form(f?'Conta fixa':'Nova conta fixa',[['n','Nome (ex.: Aluguel)','text',f?.n],['v','Valor (R$)','number',f?f.v/100:''],['dia','Dia do vencimento','number',f?.dia||10],['cat','Categoria',db.cats.map(x=>[x,x]),f?.cat||'Moradia'],['acc','Conta ou cartão',ops([...db.acc,...db.cards]),f?.acc||db.acc[0].id],['ini','Começa em (a partir de dez/2026)','month',iniFix(f?.ini||hoje().slice(0,7))]],x=>{const v=cents(x.v),dia=Math.min(31,Math.max(1,parseInt(x.dia)||0));if(!x.n||v<=0||!dia){alert('Informe nome, valor e dia (1 a 31).');return false}
-if(f){Object.assign(f,{n:x.n,v,dia,cat:x.cat,acc:x.acc,ini:iniFix(x.ini||f.ini)});db.tx=db.tx.filter(t=>!(t.fx==f.id&&!t.paid&&t.fxm<f.ini));const hm=hoje().slice(0,7);db.tx.filter(t=>t.fx==f.id&&!t.paid&&t.fxm>=hm).forEach(t=>Object.assign(t,{v,desc:f.n,cat:f.cat,acc:f.acc,date:dd(t.fxm,dia)}))}else db.fix.push({id:uid(),n:x.n,v,dia,cat:x.cat,acc:x.acc,ini:iniFix(x.ini||hoje().slice(0,7)),skip:[]})},f&&(()=>{const hm=hoje().slice(0,7);db.tx=db.tx.filter(t=>!(t.fx==f.id&&!t.paid&&t.fxm>=hm));db.fix=db.fix.filter(y=>y!=f)}))}
-function conta(id){const a=db.acc.find(a=>a.id==id);form('Conta',[['n','Nome','text',a?.n],['ini','Saldo inicial','number',a?a.ini/100:0]],f=>{if(!f.n)return false;const x={n:f.n,ini:cents(f.ini)};a?Object.assign(a,x):db.acc.push({id:uid(),...x})},a&&(()=>{if(db.acc.length<2||db.tx.some(t=>t.acc==id||t.to==id)||db.cards.some(c=>c.pay==id)){alert('Conta em uso.');return false}db.acc=db.acc.filter(y=>y!=a)}))}
+db.fix.forEach(f=>{for(let k=iniFix(f.ini);k<=fim;k=addM(k+'-01',1).slice(0,7)){if((f.skip||[]).includes(k)||db.tx.some(t=>t.fx==f.id&&t.fxm==k))continue;db.tx.push({id:uid(),tp:f.tp||'d',v:f.v,desc:f.n,cat:f.cat,acc:f.acc,date:dd(k,f.dia),paid:'',fx:f.id,fxm:k});m=true}});return m}
+function fixa(id){const f=db.fix.find(f=>f.id==id);form(f?'Fixa do mês':'Nova fixa do mês',[['tp','Tipo',[['d','Conta a pagar'],['r','Receita (salário, renda)']],f?.tp||'d'],['n','Nome (ex.: Aluguel)','text',f?.n],['v','Valor (R$)','number',f?f.v/100:''],['dia','Dia do vencimento','number',f?.dia||10],['cat','Categoria',db.cats.map(x=>[x,x]),f?.cat||'Moradia'],['acc','Conta ou cartão',ops([...db.acc,...db.cards]),f?.acc||db.acc[0].id],['ini','Começa em (a partir de dez/2026)','month',iniFix(f?.ini||hoje().slice(0,7))]],x=>{const v=cents(x.v),dia=Math.min(31,Math.max(1,parseInt(x.dia)||0));if(!x.n||v<=0||!dia){alert('Informe nome, valor e dia (1 a 31).');return false}
+if(f){Object.assign(f,{tp:x.tp,n:x.n,v,dia,cat:x.cat,acc:x.acc,ini:iniFix(x.ini||f.ini)});db.tx=db.tx.filter(t=>!(t.fx==f.id&&!t.paid&&t.fxm<f.ini));const hm=hoje().slice(0,7);db.tx.filter(t=>t.fx==f.id&&!t.paid&&t.fxm>=hm).forEach(t=>Object.assign(t,{tp:f.tp||'d',v,desc:f.n,cat:f.cat,acc:f.acc,date:dd(t.fxm,dia)}))}else db.fix.push({id:uid(),tp:x.tp,n:x.n,v,dia,cat:x.cat,acc:x.acc,ini:iniFix(x.ini||hoje().slice(0,7)),skip:[]})},f&&(()=>{const hm=hoje().slice(0,7);db.tx=db.tx.filter(t=>!(t.fx==f.id&&!t.paid&&t.fxm>=hm));db.fix=db.fix.filter(y=>y!=f)}))}
+function conta(id){const a=db.acc.find(a=>a.id==id);form('Conta',[['n','Nome','text',a?.n],['ini','Saldo inicial (o que você já tinha antes de lançar)','number',a?a.ini/100:0],['atual','Ou informe o saldo de hoje (ajusta sozinho)','number','']],f=>{if(!f.n)return false;const x={n:f.n,ini:cents(f.ini)};if(a&&f.atual!=='')x.ini=cents(f.atual)-(saldoDe(a)-a.ini);a?Object.assign(a,x):db.acc.push({id:uid(),...x})},a&&(()=>{if(db.acc.length<2||db.tx.some(t=>t.acc==id||t.to==id)||db.cards.some(c=>c.pay==id)){alert('Conta em uso.');return false}db.acc=db.acc.filter(y=>y!=a)}))}
 function cartao(id){const c=db.cards.find(a=>a.id==id);form('Cartão',[['n','Nome','text',c?.n],['lim','Limite','number',c?c.lim/100:''],['venc','Dia do vencimento','number',c?.venc||10],['pay','Conta que paga a fatura',ops(db.acc),c?.pay]],f=>{if(!f.n)return false;const x={...f,lim:cents(f.lim)};c?Object.assign(c,x):db.cards.push({id:uid(),...x})},c&&(()=>{if(db.tx.some(t=>t.acc==id)){alert('Cartão em uso.');return false}db.cards=db.cards.filter(y=>y!=c)}))}
 function categoria(){form('Categorias',[['nova','Nova categoria','text'],['rem','Remover categoria',[['','Nenhuma'],...db.cats.map(x=>[x,x])]]],f=>{if(f.nova&&!db.cats.includes(f.nova))db.cats.push(f.nova);if(f.rem){db.cats=db.cats.filter(c=>c!=f.rem);delete db.bud[f.rem]}})}
 function orc(){form('Limite por categoria',[['c','Categoria',db.cats.map(x=>[x,x])],['v','Limite (0 remove)','number']],f=>{const v=cents(f.v);v>0?db.bud[f.c]=v:delete db.bud[f.c]})}
@@ -235,11 +237,11 @@ const pend=date>hoje()||(/vence|vou pagar|a pagar|tenho que|preciso pagar|vou re
 const cat=db.cats.find(c=>s.includes(limpa(c)))||db.cats.find(c=>palavras[c]&&new RegExp(`\\b(${palavras[c]})\\b`).test(s))||(tp=='r'?'Outras receitas':'Outros');
 const card=tp=='d'&&/cartao|credito/.test(s)&&(db.cards.find(c=>s.includes(limpa(c.n)))||db.cards[0]);
 const acc=card||db.acc.find(a=>s.includes(limpa(a.n)))||db.acc[0];
-return{x:{tp,v,desc:frase,cat,acc:acc.id,date,paid:pend||card?'':date},n}}
+return{x:{tp,v,desc:frase,cat:tp=='r'&&/esposa|mulher|marido/.test(s)?'Salário (esposa)':cat,acc:acc.id,date,paid:pend||card?'':date},n}}
 function lancar(frase){const{x,n}=entender(frase);
 if(!x.v){toast('Não identifiquei o valor. Complete abaixo.');return edit(null,x)}
-if(/todo mes|todos os meses|mensal|conta fixa|todo dia \d/.test(limpa(frase))&&x.tp=='d'){const dia=+x.date.slice(8,10),w=(frase.toLowerCase().match(/[a-zà-ú]+/g)||[]).filter(w=>!/^(gastei|paguei|todo|todos|mes|meses|dia|reais|real|centavos|de|do|da|no|na|com|um|uma|e|o|a|os|as|conta|fixa|mensal|pagar|vou|tenho|que|em|por|para|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$/.test(limpa(w))),nome=(w.slice(0,3).join(' ')||'Conta fixa').replace(/^./,c=>c.toUpperCase());
-db.fix.push({id:uid(),n:nome,v:x.v,dia,cat:x.cat,acc:x.acc,ini:iniFix(hoje().slice(0,7)),skip:[]});tab='Planejar';save();return toast(`Conta fixa criada: ${esc(nome)}, ${$$(x.v)}, todo dia ${dia}. Toque nela em Planejar para ajustar.`)}
+if(/todo mes|todos os meses|mensal|conta fixa|todo dia \d/.test(limpa(frase))){const dia=+x.date.slice(8,10),w=(frase.toLowerCase().match(/[a-zà-ú]+/g)||[]).filter(w=>!/^(gastei|paguei|todo|todos|mes|meses|dia|reais|real|centavos|de|do|da|no|na|com|um|uma|e|o|a|os|as|conta|fixa|mensal|pagar|vou|tenho|que|em|por|para|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$/.test(limpa(w))),nome=(w.slice(0,3).join(' ')||'Conta fixa').replace(/^./,c=>c.toUpperCase());
+db.fix.push({id:uid(),tp:x.tp,n:nome,v:x.v,dia,cat:x.cat,acc:x.acc,ini:iniFix(hoje().slice(0,7)),skip:[]});tab='Planejar';save();return toast(`Conta fixa criada: ${esc(nome)}, ${$$(x.v)}, todo dia ${dia}. Toque nela em Planejar para ajustar.`)}
 const q=limpa(frase);if(db.eco.length&&/guardei|poupei|investi/.test(q)){const e=db.eco.find(e=>q.includes(limpa(e.n)))||db.eco[0];tab='Economias';render();return movimento(e.id,'a',x.v,x.date)}
 const ids=criar(x,n,'p');mes=x.date.slice(0,7);dia=x.date;tab='Transações';busca='';save();
 toast(`${x.tp=='r'?'Receita':'Despesa'} de ${$$(x.v)} em ${esc(x.cat)}, ${br(x.date)}`,ids)}
