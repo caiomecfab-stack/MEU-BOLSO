@@ -107,7 +107,7 @@ let tab='Início',mes=hoje().slice(0,7),dia=hoje(),busca='';
 function save(){gerarFixas();try{localStorage.setItem('meubolso',JSON.stringify(db))}catch(e){toast('Não consegui salvar neste navegador.')}render()}
 function addM(s,n){const[y,m,d]=s.split('-').map(Number),last=new Date(y,m+n,0).getDate();return iso(new Date(y,m-1+n,Math.min(d,last)))}
 const find=id=>db.acc.find(a=>a.id==id)||db.cards.find(a=>a.id==id)||db.eco.find(a=>a.id==id)||{n:'?'};
-const saldoDe=a=>db.tx.reduce((s,t)=>{if(t.date>hoje().slice(0,7)+'-31')return s;const c=db.cards.find(c=>c.id==t.acc),de=c?c.pay:t.acc;if(de==a.id)s+=t.tp=='r'?t.v:-t.v;if(t.tp=='t'&&t.to==a.id)s+=t.v;return s},a.ini);
+const saldoDe=a=>db.tx.reduce((s,t)=>{if(t.date>mes+'-31')return s;const c=db.cards.find(c=>c.id==t.acc),de=c?c.pay:t.acc;if(de==a.id)s+=t.tp=='r'?t.v:-t.v;if(t.tp=='t'&&t.to==a.id)s+=t.v;return s},a.ini);
 const doMes=()=>db.tx.filter(t=>t.date.startsWith(mes)).sort((a,b)=>b.date.localeCompare(a.date));
 const soma=l=>l.reduce((s,t)=>s+t.v,0);
 const linha=t=>`<div class="row" onclick="edit('${t.id}')"><div>${esc(t.desc||t.cat)}<small>${esc(t.tp=='t'?'Transferência':t.cat)}, ${esc(find(t.acc).n)}<br>${t.tp=='r'?'Data':'Vence/gasto'} ${br(t.date)}. ${t.paid?(t.tp=='r'?'Recebido ':'Pago ')+br(t.paid):'Pendente'}</small></div><div style="text-align:right"><b class="${t.tp=='r'?'g':t.tp=='d'?'r':''}">${$$(t.v)}</b>${t.paid?'':`<br><button onclick="event.stopPropagation();pagar('${t.id}')">${t.tp=='r'?'Receber':'Pagar'}</button>`}</div></div>`;
