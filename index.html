@@ -81,13 +81,14 @@ nav{position:fixed}nav i{position:absolute;top:0;left:0;height:3px;background:va
 .seg2{display:flex;gap:6px;margin-bottom:8px}.seg2 button{flex:1;padding:6px}.seg2 .on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .sum{display:flex;justify-content:space-between;text-align:center;margin-top:8px}.sum small{display:block;color:var(--mut)}
 .fab .pill{width:auto;height:46px;border-radius:23px;padding:0 14px;font-size:14px;font-weight:600}.fab .rec{background:#137a50;color:#fff;border:0}
+header small{display:block;opacity:.85;margin-top:2px;font-size:12px}
 </style>
 </head>
 <body>
-<header><div><button id="prev" aria-label="Mês anterior">‹</button><span id="mes"></span><button id="next" aria-label="Próximo mês">›</button></div>Saldo em contas<strong id="saldo"></strong></header>
+<header><div><button id="prev" aria-label="Mês anterior">‹</button><span id="mes"></span><button id="next" aria-label="Próximo mês">›</button></div>Saldo em contas<strong id="saldo"></strong><small id="previsto"></small></header>
 <main id="app"></main>
 <div id="toast" role="status"></div>
-<div class="fab"><button class="pill rec" onclick="edit(null,{tp:'r'})">＋ Receita</button><button class="pill" onclick="edit()">－ Despesa</button><button id="mic" class="p mic" onclick="voz()" aria-label="Lançar por voz">🎤</button></div>
+<div class="fab"><button onclick="edit()" aria-label="Novo lançamento">＋</button><button id="mic" class="p mic" onclick="voz()" aria-label="Lançar por voz">🎤</button></div>
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog>
 <script>
@@ -118,10 +119,13 @@ function fatura(id){if(confirm('Marcar a fatura deste mês como paga hoje?')){do
 const views={
 'Início'(){const m=doMes(),d=m.filter(t=>t.tp=='d'),por={};d.forEach(t=>por[t.cat]=(por[t.cat]||0)+t.v);const max=soma(d);
 return sec('Resumo do mês',`<p class="g">Receitas: ${$$(soma(m.filter(t=>t.tp=='r')))}</p><p class="r">Despesas: ${$$(max)}</p>${m.some(t=>t.tp=='r')?'':'<button class="p" onclick="edit(null,{tp:\'r\'})">＋ Lançar salário ou receita</button>'}`)+graficos(d,por,max)+
-sec('Contas',db.acc.map(a=>`<div class="row" onclick="conta('${a.id}')"><span>${esc(a.n)}</span><b class="${saldoDe(a)<0?'r':''}">${$$(saldoDe(a))}</b></div>`).join('')+'<p><small>Toque em uma conta para ajustar o saldo.</small></p>')+
+sec('Contas',db.acc.map(a=>`<div class="row" onclick="conta('${a.id}')"><span>${esc(a.n)}</span><b class="${saldoDe(a)<0?'r':''}">${$$(saldoDe(a))}</b></div>`).join('')+(db.acc.some(a=>saldoDe(a)<0)?'<p class="r"><small>Saldo negativo: ainda não há receitas ou saldo inicial. Toque na conta e informe o saldo de hoje.</small></p>':'<p><small>Toque em uma conta para ajustar o saldo.</small></p>'))+
 sec('Cartões',db.cards.map(c=>{const f=m.filter(t=>t.acc==c.id);return`<div class="row" onclick="cartao('${c.id}')"><div>${esc(c.n)}<small>Vence dia ${c.venc}. Limite ${$$(c.lim)}<br>Em aberto neste mês: ${$$(soma(f.filter(t=>!t.paid)))}</small></div><button onclick="event.stopPropagation();fatura('${c.id}')">Pagar fatura</button></div>`}).join('')||'<p>Cadastre um cartão na aba Mais.</p>')+
 sec('Contas a pagar',lista(d.filter(t=>!t.paid).reverse(),'Nenhuma conta pendente neste mês.'))+(m.some(t=>t.tp=='r'&&!t.paid)?sec('A receber',lista(m.filter(t=>t.tp=='r'&&!t.paid))):'')},
-'Transações'(){return sec('Transações',`<input placeholder="Buscar e apertar Enter" value="${esc(busca)}" onchange="busca=this.value;render()">`+lista(doMes().filter(t=>(t.desc+t.cat+find(t.acc).n).toLowerCase().includes(busca.toLowerCase()))))},
+'Despesas'(){const f=fT,l=doMes().filter(t=>(f=='a'||(f=='d'?t.tp=='d':t.tp=='r'))&&(t.desc+t.cat+find(t.acc).n).toLowerCase().includes(busca.toLowerCase()));
+return sec(f=='r'?'Receitas':f=='d'?'Despesas':'Todos os lançamentos',`<div class="seg2">${[['d','Despesas'],['r','Receitas'],['a','Todos']].map(([k,n])=>`<button class="${k==f?'on':''}" onclick="fT='${k}';render()">${n}</button>`).join('')}</div><button class="p" style="width:100%;margin-bottom:8px" onclick="edit(null,{tp:'${f=='r'?'r':'d'}'})">＋ ${f=='r'?'Nova receita':'Nova despesa'}</button><input placeholder="Buscar e apertar Enter" value="${esc(busca)}" onchange="busca=this.value;render()">`+lista(l))},
+'Fixas'(){const tc=db.fix.filter(f=>f.tp!='r').reduce((s,f)=>s+f.v,0),tr=db.fix.filter(f=>f.tp=='r').reduce((s,f)=>s+f.v,0);
+return sec('Fixas do mês (contas e salários)',db.fix.map(f=>`<div class="row" onclick="fixa('${f.id}')"><span>${esc(f.n)}<small>${f.tp=='r'?'Receita':'Conta'}, todo dia ${f.dia}, ${esc(f.cat)}</small></span><b class="${f.tp=='r'?'g':''}">${$$(f.v)}</b></div>`).join('')+'<p>Valem a partir de dezembro de 2026. Aparecem sozinhas como pendentes: contas em Contas a pagar e salários em A receber.</p><button class="p" onclick="fixa()">Nova fixa do mês</button>')+(db.fix.length?sec('Resumo mensal',`<p class="r">Contas fixas: ${$$(tc)}</p><p class="g">Salários e rendas fixas: ${$$(tr)}</p><p><b>Sobra: ${$$(tr-tc)}</b></p>`):'')},
 'Calendário'(){const[y,m]=mes.split('-').map(Number);if(!dia.startsWith(mes))dia=mes+'-01';
 let h='<div class="cal">'+[...'DSTQQSS'].map(x=>`<b>${x}</b>`).join('')+'<i></i>'.repeat(new Date(y,m-1,1).getDay());
 for(let i=1;i<=new Date(y,m,0).getDate();i++){const k=mes+'-'+String(i).padStart(2,'0'),l=db.tx.filter(t=>t.date==k||t.paid==k);
@@ -129,7 +133,7 @@ h+=`<button class="${k==dia?'sel':''}" onclick="dia='${k}';render()">${i}<span>$
 const l=db.tx.filter(t=>t.date==dia||t.paid==dia),gasto=l.filter(t=>t.tp=='d'&&t.date==dia);
 return sec('Calendário',h+'</div><p>🔴 pendente 🟢 pago ou recebido</p>')+sec(br(dia),`<p>Gastos do dia: <b>${$$(soma(gasto))}</b></p>${lista(l,'Nenhum lançamento neste dia.')}<button class="p" onclick="edit(null,{date:dia})">Lançar neste dia</button>`)},
 'Planejar'(){const d=doMes().filter(t=>t.tp=='d');
-return sec('Fixas do mês (contas e salários)',db.fix.map(f=>`<div class="row" onclick="fixa('${f.id}')"><span>${esc(f.n)}<small>${f.tp=='r'?'Receita':'Conta'}, todo dia ${f.dia}, ${esc(f.cat)}</small></span><b class="${f.tp=='r'?'g':''}">${$$(f.v)}</b></div>`).join('')+'<p>Valem a partir de dezembro de 2026. Aparecem sozinhas como pendentes: contas em Contas a pagar e salários em A receber.</p><button class="p" onclick="fixa()">Nova fixa do mês</button>')+sec('Orçamento mensal',Object.entries(db.bud).map(([c,v])=>barra(c,soma(d.filter(t=>t.cat==c)),v)).join('')+'<button onclick="orc()">Definir limite</button>')+
+return sec('Orçamento mensal',Object.entries(db.bud).map(([c,v])=>barra(c,soma(d.filter(t=>t.cat==c)),v)).join('')+'<button onclick="orc()">Definir limite</button>')+
 sec('Objetivos',db.goals.map(g=>`<div onclick="meta('${g.id}')">${barra(g.n,g.atual,g.alvo)}</div>`).join('')+'<button onclick="meta()">Novo objetivo</button>')},
 'Economias'(){const r=db.eco.map(e=>({e,...calc(e)})),ms=ult6();
 const hist=ms.map(k=>[db.eco.reduce((t,e)=>t+calc(e,k+'-31').s,0)]),m=ms.includes(pm)?pm:mes;
@@ -138,11 +142,12 @@ sec('Evolução',evolucao(ms,hist.map(h=>h[0]),m)+`<p>Guardado até o fim de ${b
 r.map(({e,s,rend,pct})=>sec(esc(e.n),`<p><b>${$$(s)}</b><br><span class="${rend<0?'r':'g'}">Rendimento: ${$$(rend)} (${pct.toFixed(2).replace('.',',')}%)</span></p><button class="p" onclick="movimento('${e.id}','a')">Guardar</button> <button onclick="movimento('${e.id}','s')">Resgatar</button> <button onclick="movimento('${e.id}','v')">Atualizar saldo</button> <button onclick="aberta=aberta=='${e.id}'?'':'${e.id}';render()">Histórico</button> <button onclick="reserva('${e.id}')">Editar</button>`+
 (aberta==e.id?[...e.movs].sort((a,b)=>b.data.localeCompare(a.data)).map(x=>`<div class="row" onclick="apagarMov('${e.id}','${x.id}')"><span>${{a:'Guardado',s:'Resgate',v:'Saldo atualizado'}[x.tp]}<small>${br(x.data)}. Toque para apagar</small></span><b>${$$(x.v)}</b></div>`).join(''):''))).join('')+
 sec('Nova reserva','<button class="p" onclick="reserva()">Criar reserva</button>')},
-'Mais'(){return sec('Cadastros','<button onclick="conta()">Nova conta</button> <button onclick="cartao()">Novo cartão</button> <button onclick="categoria()">Categorias</button>')+
+'Mais'(){return views.Planejar()+sec('Cadastros','<button onclick="conta()">Nova conta</button> <button onclick="cartao()">Novo cartão</button> <button onclick="categoria()">Categorias</button>')+
 sec('Aparência','<button onclick="db.dark=!db.dark;save()">Alternar modo escuro</button>')+
 sec('Seus dados','<p>Ficam somente neste aparelho. Exporte um backup com frequência.</p><button onclick="backup()">Exportar backup</button> <button onclick="csv()">Exportar planilha (CSV)</button><label>Restaurar backup<input type="file" accept=".json" onchange="restaurar(this.files[0])"></label>')}};
 
-let pm='',catSel='',chaves=[],aberta='',ultimaK='',saldoAnt=0,perF=6;
+let pm='',catSel='',chaves=[],aberta='',ultimaK='',saldoAnt=0,perF=6,fT='d';
+const ABAS=['Início','Despesas','Fixas','Calendário','Economias','Mais'];
 const COR=['#6c4ee3','#e8a23a','#2aa876','#d9536b','#3b8fd4','#b062b8','#8a9b3c','#8a8798'];
 const ult6=()=>[5,4,3,2,1,0].map(i=>addM(mes+'-01',-i).slice(0,7));
 const ultN=n=>Array.from({length:n},(_,i)=>addM(mes+'-01',i+1-n).slice(0,7));
@@ -184,8 +189,9 @@ function apagarMov(id,mid){if(!confirm('Apagar este registro?'))return;const e=d
 function render(){document.documentElement.classList.toggle('dark',db.dark);
 {const m=$('mes'),t=new Date(mes+'-15').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});if(m.textContent!=t){m.textContent=t;m.classList.remove('pop');void m.offsetWidth;m.classList.add('pop')}}
 contar($('saldo'),db.acc.reduce((s,a)=>s+saldoDe(a),0));
+{const sd=db.acc.reduce((s,a)=>s+saldoDe(a),0),pd=db.tx.filter(t=>!t.paid&&t.date<=mes+'-31'&&t.tp!='t').reduce((s,t)=>s+(t.tp=='r'?t.v:-t.v),0);$('previsto').textContent=`Previsto no fim do mês: ${$$(sd+pd)} (contando pendentes)`}
 _i=0;$('app').innerHTML=views[tab]();const kk=tab+mes,anim=kk!=ultimaK;ultimaK=kk;$('app').classList.toggle('anim',anim);
-const nv=$('nav'),ks=Object.keys(views);if(!nv.firstChild)nv.innerHTML=ks.map(k=>`<button onclick="tab='${k}';render()">${k}</button>`).join('')+'<i id="ind"></i>';
+const nv=$('nav'),ks=ABAS;if(!nv.firstChild)nv.innerHTML=ks.map(k=>`<button onclick="tab='${k}';render()">${k}</button>`).join('')+'<i id="ind"></i>';
 [...nv.querySelectorAll('button')].forEach((b,i)=>b.classList.toggle('on',ks[i]==tab));const ind=$('ind');ind.style.width=100/ks.length+'%';ind.style.transform=`translateX(${ks.indexOf(tab)*100}%)`;}
 $('prev').onclick=()=>{mes=addM(mes+'-01',-1).slice(0,7);render()};
 $('next').onclick=()=>{mes=addM(mes+'-01',1).slice(0,7);render()};
@@ -201,18 +207,18 @@ const ops=l=>l.map(x=>[x.id,x.n]);
 function edit(id,pre){if(db.tx.find(t=>t.id==id)?.mov){tab='Economias';render();return toast('Altere esse valor no histórico da reserva.')}const old=db.tx.find(t=>t.id==id),t=old||{tp:'d',v:0,desc:'',cat:'Outros',acc:db.acc[0].id,date:hoje(),paid:hoje(),...pre};
 if(!old&&t.date>hoje())t.paid='';if(!old&&t.tp=='r'&&!pre?.cat)t.cat='Salário';
 const c=[['tp','Tipo',[['d','Despesa'],['r','Receita'],['t','Transferência']],t.tp],['v','Valor (R$)','number',t.v?t.v/100:''],['desc','Descrição','text',t.desc],['cat','Categoria',db.cats.map(x=>[x,x]),t.cat],['acc','Conta ou cartão',ops([...db.acc,...db.cards]),t.acc],['to','Conta de destino (só transferência)',ops(db.acc),t.to],['date','Data do gasto ou vencimento','date',t.date],['paid','Data do pagamento (vazio = pendente)','date',t.paid]];
-if(!old)c.push(['n','Quantidade de meses','number',1],['modo','Se mais de 1 mês',[['p','Parcelar o valor'],['f','Repetir o valor (conta fixa)']],'p']);
+if(!old)c.push(['n','Parcelar em quantas vezes? (1 = à vista)','number',1]);
 form(old?'Editar lançamento':'Novo lançamento',c,f=>{const{n,modo,...x}=f;x.v=cents(x.v);
 if(x.v<=0||!x.date){alert('Informe valor e data.');return false}
 if(x.tp=='t'&&(x.acc==x.to||!db.acc.some(a=>a.id==x.acc))){alert('Escolha duas contas diferentes.');return false}
-if(old)Object.assign(old,x);else criar(x,Math.max(1,parseInt(n)||1),modo)},old&&(()=>{if(old.fx){const f=db.fix.find(f=>f.id==old.fx);if(f)(f.skip=f.skip||[]).push(old.fxm)}db.tx=db.tx.filter(y=>y!=old)}))}
+if(old)Object.assign(old,x);else criar(x,Math.max(1,parseInt(n)||1),'p')},old&&(()=>{if(old.fx){const f=db.fix.find(f=>f.id==old.fx);if(f)(f.skip=f.skip||[]).push(old.fxm)}db.tx=db.tx.filter(y=>y!=old)}))}
 function criar(x,n,modo){const ids=[],p=modo=='p'?Math.floor(x.v/n):x.v;
 for(let i=0;i<n;i++){const id=uid();ids.push(id);db.tx.push({...x,id,v:modo=='p'&&!i?x.v-p*(n-1):p,desc:x.desc+(n>1?` (${i+1}/${n})`:''),date:addM(x.date,i),paid:i?'':x.paid})}return ids}
 const ultDia=k=>new Date(+k.slice(0,4),+k.slice(5,7),0).getDate(),dd=(k,d)=>k+'-'+String(Math.min(d,ultDia(k))).padStart(2,'0');
 const FIX_INI='2026-12',iniFix=m=>m<FIX_INI?FIX_INI:m;
 function gerarFixas(){let m=false;const n0=db.tx.length;db.tx=db.tx.filter(t=>!(t.fx&&!t.paid&&t.fxm<FIX_INI));if(db.tx.length!=n0)m=true;const fim=addM(hoje().slice(0,7)+'-01',2).slice(0,7);
 db.fix.forEach(f=>{for(let k=iniFix(f.ini);k<=fim;k=addM(k+'-01',1).slice(0,7)){if((f.skip||[]).includes(k)||db.tx.some(t=>t.fx==f.id&&t.fxm==k))continue;db.tx.push({id:uid(),tp:f.tp||'d',v:f.v,desc:f.n,cat:f.cat,acc:f.acc,date:dd(k,f.dia),paid:'',fx:f.id,fxm:k});m=true}});return m}
-function fixa(id){const f=db.fix.find(f=>f.id==id);form(f?'Fixa do mês':'Nova fixa do mês',[['tp','Tipo',[['d','Conta a pagar'],['r','Receita (salário, renda)']],f?.tp||'d'],['n','Nome (ex.: Aluguel)','text',f?.n],['v','Valor (R$)','number',f?f.v/100:''],['dia','Dia do vencimento','number',f?.dia||10],['cat','Categoria',db.cats.map(x=>[x,x]),f?.cat||'Moradia'],['acc','Conta ou cartão',ops([...db.acc,...db.cards]),f?.acc||db.acc[0].id],['ini','Começa em (a partir de dez/2026)','month',iniFix(f?.ini||hoje().slice(0,7))]],x=>{const v=cents(x.v),dia=Math.min(31,Math.max(1,parseInt(x.dia)||0));if(!x.n||v<=0||!dia){alert('Informe nome, valor e dia (1 a 31).');return false}
+function fixa(id){const f=db.fix.find(f=>f.id==id);form(f?'Fixa do mês':'Nova fixa do mês',[['tp','Tipo',[['d','Conta a pagar'],['r','Receita (salário, renda)']],f?.tp||'d'],['n','Nome (ex.: Aluguel)','text',f?.n],['v','Valor (R$)','number',f?f.v/100:''],['dia','Dia do vencimento','number',f?.dia||10],['cat','Categoria',db.cats.map(x=>[x,x]),f?.cat||'Moradia'],['acc','Conta ou cartão',ops([...db.acc,...db.cards]),f?.acc||db.acc[0].id],['ini','Começa em (a partir de dez/2026)','month',iniFix(f?.ini||hoje().slice(0,7))]],x=>{if(x.tp=='r'&&x.cat=='Moradia')x.cat='Salário';const v=cents(x.v),dia=Math.min(31,Math.max(1,parseInt(x.dia)||0));if(!x.n||v<=0||!dia){alert('Informe nome, valor e dia (1 a 31).');return false}
 if(f){Object.assign(f,{tp:x.tp,n:x.n,v,dia,cat:x.cat,acc:x.acc,ini:iniFix(x.ini||f.ini)});db.tx=db.tx.filter(t=>!(t.fx==f.id&&!t.paid&&t.fxm<f.ini));const hm=hoje().slice(0,7);db.tx.filter(t=>t.fx==f.id&&!t.paid&&t.fxm>=hm).forEach(t=>Object.assign(t,{tp:f.tp||'d',v,desc:f.n,cat:f.cat,acc:f.acc,date:dd(t.fxm,dia)}))}else db.fix.push({id:uid(),tp:x.tp,n:x.n,v,dia,cat:x.cat,acc:x.acc,ini:iniFix(x.ini||hoje().slice(0,7)),skip:[]})},f&&(()=>{const hm=hoje().slice(0,7);db.tx=db.tx.filter(t=>!(t.fx==f.id&&!t.paid&&t.fxm>=hm));db.fix=db.fix.filter(y=>y!=f)}))}
 function conta(id){const a=db.acc.find(a=>a.id==id);form('Conta',[['n','Nome','text',a?.n],['ini','Saldo inicial (o que você já tinha antes de lançar)','number',a?a.ini/100:0],['atual','Ou informe o saldo de hoje (ajusta sozinho)','number','']],f=>{if(!f.n)return false;const x={n:f.n,ini:cents(f.ini)};if(a&&f.atual!=='')x.ini=cents(f.atual)-(saldoDe(a)-a.ini);a?Object.assign(a,x):db.acc.push({id:uid(),...x})},a&&(()=>{if(db.acc.length<2||db.tx.some(t=>t.acc==id||t.to==id)||db.cards.some(c=>c.pay==id)){alert('Conta em uso.');return false}db.acc=db.acc.filter(y=>y!=a)}))}
 function cartao(id){const c=db.cards.find(a=>a.id==id);form('Cartão',[['n','Nome','text',c?.n],['lim','Limite','number',c?c.lim/100:''],['venc','Dia do vencimento','number',c?.venc||10],['pay','Conta que paga a fatura',ops(db.acc),c?.pay]],f=>{if(!f.n)return false;const x={...f,lim:cents(f.lim)};c?Object.assign(c,x):db.cards.push({id:uid(),...x})},c&&(()=>{if(db.tx.some(t=>t.acc==id)){alert('Cartão em uso.');return false}db.cards=db.cards.filter(y=>y!=c)}))}
@@ -241,9 +247,9 @@ return{x:{tp,v,desc:frase,cat:tp=='r'&&/esposa|mulher|marido/.test(s)?'Salário 
 function lancar(frase){const{x,n}=entender(frase);
 if(!x.v){toast('Não identifiquei o valor. Complete abaixo.');return edit(null,x)}
 if(/todo mes|todos os meses|mensal|conta fixa|todo dia \d/.test(limpa(frase))){const dia=+x.date.slice(8,10),w=(frase.toLowerCase().match(/[a-zà-ú]+/g)||[]).filter(w=>!/^(gastei|paguei|todo|todos|mes|meses|dia|reais|real|centavos|de|do|da|no|na|com|um|uma|e|o|a|os|as|conta|fixa|mensal|pagar|vou|tenho|que|em|por|para|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$/.test(limpa(w))),nome=(w.slice(0,3).join(' ')||'Conta fixa').replace(/^./,c=>c.toUpperCase());
-db.fix.push({id:uid(),tp:x.tp,n:nome,v:x.v,dia,cat:x.cat,acc:x.acc,ini:iniFix(hoje().slice(0,7)),skip:[]});tab='Planejar';save();return toast(`Conta fixa criada: ${esc(nome)}, ${$$(x.v)}, todo dia ${dia}. Toque nela em Planejar para ajustar.`)}
+db.fix.push({id:uid(),tp:x.tp,n:nome,v:x.v,dia,cat:x.cat,acc:x.acc,ini:iniFix(hoje().slice(0,7)),skip:[]});tab='Fixas';save();return toast(`Fixa criada: ${esc(nome)}, ${$$(x.v)}, todo dia ${dia}. Toque nela em Fixas para ajustar.`)}
 const q=limpa(frase);if(db.eco.length&&/guardei|poupei|investi/.test(q)){const e=db.eco.find(e=>q.includes(limpa(e.n)))||db.eco[0];tab='Economias';render();return movimento(e.id,'a',x.v,x.date)}
-const ids=criar(x,n,'p');mes=x.date.slice(0,7);dia=x.date;tab='Transações';busca='';save();
+const ids=criar(x,n,'p');mes=x.date.slice(0,7);dia=x.date;tab='Despesas';fT=x.tp=='r'?'r':'d';busca='';save();
 toast(`${x.tp=='r'?'Receita':'Despesa'} de ${$$(x.v)} em ${esc(x.cat)}, ${br(x.date)}`,ids)}
 let tm;function toast(msg,ids){const t=$('toast');t.innerHTML=msg+(ids?'<br><button id="te">Editar</button><button id="tu">Desfazer</button>':'');t.style.display='block';clearTimeout(tm);tm=setTimeout(()=>t.style.display='none',9000);
 if(ids){$('te').onclick=()=>{t.style.display='none';edit(ids[0])};$('tu').onclick=()=>{db.tx=db.tx.filter(x=>!ids.includes(x.id));t.style.display='none';save()}}}
