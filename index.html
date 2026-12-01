@@ -107,7 +107,7 @@ let tab='Início',mes=hoje().slice(0,7),dia=hoje(),busca='';
 function save(){gerarFixas();try{localStorage.setItem('meubolso',JSON.stringify(db))}catch(e){toast('Não consegui salvar neste navegador.')}render()}
 function addM(s,n){const[y,m,d]=s.split('-').map(Number),last=new Date(y,m+n,0).getDate();return iso(new Date(y,m-1+n,Math.min(d,last)))}
 const find=id=>db.acc.find(a=>a.id==id)||db.cards.find(a=>a.id==id)||db.eco.find(a=>a.id==id)||{n:'?'};
-const saldoDe=a=>db.tx.reduce((s,t)=>{if(!t.paid)return s;const c=db.cards.find(c=>c.id==t.acc),de=c?c.pay:t.acc;if(de==a.id)s+=t.tp=='r'?t.v:-t.v;if(t.tp=='t'&&t.to==a.id)s+=t.v;return s},a.ini);
+const saldoDe=a=>db.tx.reduce((s,t)=>{if(t.date>hoje().slice(0,7)+'-31')return s;const c=db.cards.find(c=>c.id==t.acc),de=c?c.pay:t.acc;if(de==a.id)s+=t.tp=='r'?t.v:-t.v;if(t.tp=='t'&&t.to==a.id)s+=t.v;return s},a.ini);
 const doMes=()=>db.tx.filter(t=>t.date.startsWith(mes)).sort((a,b)=>b.date.localeCompare(a.date));
 const soma=l=>l.reduce((s,t)=>s+t.v,0);
 const linha=t=>`<div class="row" onclick="edit('${t.id}')"><div>${esc(t.desc||t.cat)}<small>${esc(t.tp=='t'?'Transferência':t.cat)}, ${esc(find(t.acc).n)}<br>${t.tp=='r'?'Data':'Vence/gasto'} ${br(t.date)}. ${t.paid?(t.tp=='r'?'Recebido ':'Pago ')+br(t.paid):'Pendente'}</small></div><div style="text-align:right"><b class="${t.tp=='r'?'g':t.tp=='d'?'r':''}">${$$(t.v)}</b>${t.paid?'':`<br><button onclick="event.stopPropagation();pagar('${t.id}')">${t.tp=='r'?'Receber':'Pagar'}</button>`}</div></div>`;
@@ -224,7 +224,7 @@ function apagarMov(id,mid){if(!confirm('Apagar este registro?'))return;const e=d
 function render(){document.documentElement.classList.toggle('dark',db.dark);
 {const m=$('mes'),t=new Date(mes+'-15').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});if(m.textContent!=t){m.textContent=t;m.classList.remove('pop');void m.offsetWidth;m.classList.add('pop')}}
 contar($('saldo'),db.acc.reduce((s,a)=>s+saldoDe(a),0));
-{const sd=db.acc.reduce((s,a)=>s+saldoDe(a),0),pd=db.tx.filter(t=>!t.paid&&t.date<=mes+'-31'&&t.tp!='t').reduce((s,t)=>s+(t.tp=='r'?t.v:-t.v),0);$('previsto').textContent=`Previsto no fim do mês: ${$$(sd+pd)} (contando pendentes)`}
+$('previsto').textContent='Inclui receitas e despesas lançadas até o fim deste mês, pagas ou pendentes';
 _i=0;$('app').innerHTML=views[tab]();const kk=tab+mes,anim=kk!=ultimaK;ultimaK=kk;$('app').classList.toggle('anim',anim);
 const nv=$('nav'),ks=ABAS;if(!nv.firstChild)nv.innerHTML=ks.map(k=>`<button onclick="tab='${k}';render()">${k}</button>`).join('')+'<i id="ind"></i>';
 [...nv.querySelectorAll('button')].forEach((b,i)=>b.classList.toggle('on',ks[i]==tab));const ind=$('ind');ind.style.width=100/ks.length+'%';ind.style.transform=`translateX(${ks.indexOf(tab)*100}%)`;}
